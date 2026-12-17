@@ -1,0 +1,26 @@
+{
+  "name": "smart_campus_placement",
+  "version": "1.0.0",
+  "description": "Smart Campus Placement Management and Interview Scheduling System",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "init-db": "node scripts/init-db.js",
+    "seed": "node scripts/seed.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "chart.js": "^4.6.1",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.9",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "lucide": "^1.77.0",
+    "mysql2": "^3.24.6"
+  }
+}
