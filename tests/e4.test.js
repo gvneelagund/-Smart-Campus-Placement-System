@@ -676,6 +676,39 @@ test("reports: JSON and CSV, with spreadsheet formula injection neutralised", as
     assert.ok(csv.text.includes(`'=HYPERLINK`), "the formula is prefixed with a quote");
 });
 
+test("interviewer dashboard: awaiting_confirmation excludes past Scheduled and Confirmed interviews", async () => {
+    const before = (await api("GET", "/api/dashboard/interviewer", { token: T.iv2 })).body;
+    const past = await E1.schedules.create({
+        application_id: F.ap2.application_id,
+        interviewer_id: F.iv2.interviewer.interviewer_id,
+        room_id: F.rooms[1].room_id,
+        start_time: "2020-01-10 09:00:00",
+        end_time: "2020-01-10 10:00:00",
+        status: "Scheduled"
+    });
+    const futSched = await E1.schedules.create({
+        application_id: F.ap2.application_id,
+        interviewer_id: F.iv2.interviewer.interviewer_id,
+        room_id: F.rooms[1].room_id,
+        start_time: at(10, "10:00"),
+        end_time: at(10, "11:00"),
+        status: "Scheduled"
+    });
+    const futConf = await E1.schedules.create({
+        application_id: F.ap2.application_id,
+        interviewer_id: F.iv2.interviewer.interviewer_id,
+        room_id: F.rooms[2].room_id,
+        start_time: at(11, "10:00"),
+        end_time: at(11, "11:00"),
+        status: "Confirmed"
+    });
+    const d = await api("GET", "/api/dashboard/interviewer", { token: T.iv2 });
+    assert.equal(d.status, 200);
+    assert.equal(d.body.awaiting_confirmation, before.awaiting_confirmation + 1, "only future Scheduled counted");
+    assert.equal(d.body.upcoming, before.upcoming + 2, "future Scheduled + Confirmed counted in upcoming");
+    await pool.execute("DELETE FROM schedules WHERE schedule_id IN (?, ?, ?)", [past.schedule_id, futSched.schedule_id, futConf.schedule_id]);
+});
+
 // ================= Final safety net =================
 test("no response ever contained a password hash", () => {
     assert.deepEqual(leaks, []);

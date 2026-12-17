@@ -156,8 +156,31 @@ function gridStarts(gap, durMs, stepMs) {
     return out;
 }
 
+// Sweep-Line Peak Concurrency Analyzer for half-open intervals [start, end).
+// End events (-1) are processed before start events (+1) at equal timestamps, so
+// back-to-back intervals [s1, e1) and [e1, e2) do not overlap and yield peak 1.
+// Time: O(n log n) via mergeSort on 2n events; Space: O(n).
+function sweepLinePeakConcurrency(intervals) {
+    if (!Array.isArray(intervals) || intervals.length === 0) return 0;
+    const events = [];
+    for (const iv of intervals) {
+        if (!iv || !(iv.end > iv.start)) continue;
+        events.push({ time: iv.start, delta: 1 });
+        events.push({ time: iv.end, delta: -1 });
+    }
+    if (events.length === 0) return 0;
+    const sorted = mergeSort(events, (a, b) => a.time - b.time || a.delta - b.delta);
+    let current = 0;
+    let peak = 0;
+    for (const ev of sorted) {
+        current += ev.delta;
+        if (current > peak) peak = current;
+    }
+    return peak;
+}
+
 module.exports = {
     MIN, DAY, parseDateTime, formatDateTime, startOfDay, dayOfWeek, nowNaive,
     overlaps, intersectionMinutes, classifyOverlap, mergeSort,
-    IntervalIndex, mergeIntervals, freeGaps, intersectGaps, gridStarts
+    IntervalIndex, mergeIntervals, freeGaps, intersectGaps, gridStarts, sweepLinePeakConcurrency
 };

@@ -195,21 +195,40 @@ export async function renderScheduler(container) {
       const aS = el("select", { class: "input" }, applications.map((a) => el("option", { value: a.application_id }, `#${a.application_id} ${a.student_name}`)));
       const iS = el("select", { class: "input" }, interviewers.map((i) => el("option", { value: i.interviewer_id }, i.name)));
       const rS = el("select", { class: "input" }, rooms.map((r) => el("option", { value: r.room_id }, r.room_name)));
-      const dI = el("input", { class: "input", type: "date", value: defaultDate });
-      const sI = el("input", { class: "input", type: "time", value: "10:00" });
-      const eI = el("input", { class: "input", type: "time", value: "11:00" });
-      const rowObj = { aS, iS, rS, dI, sI, eI };
-      batchRows.push(rowObj);
+      const tS = el("select", { class: "input" }, ["Technical", "HR", "Managerial", "Aptitude", "Group Discussion"].map((t) => el("option", { value: t }, t)));
+      const dI = el("input", { class: "input", type: "date", value: defaultDate, required: true });
+      const sI = el("input", { class: "input", type: "time", value: "10:00", required: true });
+      const eI = el("input", { class: "input", type: "time", value: "11:00", required: true });
+      const rowObj = { aS, iS, rS, tS, dI, sI, eI, wrap: null };
+      const removeBtn = el("button", {
+        class: "btn sm danger",
+        type: "button",
+        onclick: () => {
+          if (batchRows.length <= 1) return toast("At least one row is required", "error");
+          const idx = batchRows.indexOf(rowObj);
+          if (idx >= 0) batchRows.splice(idx, 1);
+          rowObj.wrap.remove();
+        }
+      }, "Remove Row");
       const wrap = el("div", { class: "card", style: { padding: "12px" } },
+        el("div", { class: "row", style: { justifyContent: "space-between", marginBottom: "8px" } },
+          el("strong", { class: "small" }, "Batch Item"),
+          removeBtn
+        ),
         el("div", { class: "form-grid" },
           el("label", { class: "field" }, "Application", aS),
           el("label", { class: "field" }, "Interviewer", iS),
           el("label", { class: "field" }, "Room", rS),
+          el("label", { class: "field" }, "Interview Type", tS),
           el("label", { class: "field" }, "Date", dI),
-          el("label", { class: "field" }, "Start", sI),
-          el("label", { class: "field" }, "End", eI)
+          el("div", { class: "row", style: { gap: "8px" } },
+            el("label", { class: "field", style: { flex: 1 } }, "Start", sI),
+            el("label", { class: "field", style: { flex: 1 } }, "End", eI)
+          )
         )
       );
+      rowObj.wrap = wrap;
+      batchRows.push(rowObj);
       rowsHost.appendChild(wrap);
     }
     addRow();
@@ -230,14 +249,24 @@ export async function renderScheduler(container) {
           class: "btn primary",
           type: "button",
           onclick: async () => {
-            const requests = batchRows.map((b) => ({
-              application_id: Number(b.aS.value),
-              interviewer_id: Number(b.iS.value),
-              room_id: Number(b.rS.value),
-              start_time: toDateTimeStr(b.dI.value, b.sI.value),
-              end_time: toDateTimeStr(b.dI.value, b.eI.value),
-              interview_type: "Technical"
-            }));
+            const requests = [];
+            for (let idx = 0; idx < batchRows.length; idx++) {
+              const b = batchRows[idx];
+              if (!b.dI.value || !b.sI.value || !b.eI.value) {
+                return toast(`Row #${idx + 1}: date, start time, and end time are required`, "error");
+              }
+              if (b.eI.value <= b.sI.value) {
+                return toast(`Row #${idx + 1}: end time must be after start time`, "error");
+              }
+              requests.push({
+                application_id: Number(b.aS.value),
+                interviewer_id: Number(b.iS.value),
+                room_id: Number(b.rS.value),
+                start_time: toDateTimeStr(b.dI.value, b.sI.value),
+                end_time: toDateTimeStr(b.dI.value, b.eI.value),
+                interview_type: b.tS.value
+              });
+            }
             try {
               const out = await api.post("/schedules/batch", { requests, mode: modeSel.value });
               resultHost.innerHTML = "";
@@ -269,15 +298,107 @@ export async function renderScheduler(container) {
 }
 
 export async function renderSchedulesList(container, user) {
-  let statusFilter = "";
   const isStaff = user.role === "Admin" || user.role === "PlacementOfficer";
   const isInterviewer = user.role === "Interviewer";
 
-  const statusSel = el("select", { class: "input", style: { width: "200px" }, onchange: () => { statusFilter = statusSel.value; load(); } },
+  const statusSel = el("select", { class: "input", style: { width: "160px" }, onchange: () => load() },
     el("option", { value: "" }, "All Statuses"),
     ["Scheduled", "Confirmed", "Completed", "Cancelled", "No Show", "Rejected"].map((s) => el("option", { value: s }, s))
   );
+  const fromIn = el("input", { class: "input", type: "date", title: "From date", style: { width: "155px" }, onchange: () => load() });
+  const toIn = el("input", { class: "input", type: "date", title: "To date", style: { width: "155px" }, onchange: () => load() });
+
+  let stuSel = null, ivSel = null, coSel = null;
+  if (isStaff) {
+    const [stus, ivs, cos] = await Promise.all([
+      api.get("/students?limit=100"),
+      api.get("/interviewers?limit=100"),
+      api.get("/companies?limit=100")
+    ]);
+    stuSel = el("select", { class: "input", style: { width: "170px" }, onchange: () => load() },
+      el("option", { value: "" }, "All Students"),
+      (stus.data || []).map((s) => el("option", { value: s.student_id }, s.name))
+    );
+    ivSel = el("select", { class: "input", style: { width: "170px" }, onchange: () => load() },
+      el("option", { value: "" }, "All Interviewers"),
+      (ivs.data || []).map((i) => el("option", { value: i.interviewer_id }, i.name))
+    );
+    coSel = el("select", { class: "input", style: { width: "170px" }, onchange: () => load() },
+      el("option", { value: "" }, "All Companies"),
+      (cos.data || []).map((c) => el("option", { value: c.company_id }, c.company_name))
+    );
+  }
+
+  const resetBtn = el("button", {
+    class: "btn sm",
+    type: "button",
+    onclick: () => {
+      statusSel.value = "";
+      fromIn.value = "";
+      toIn.value = "";
+      if (stuSel) stuSel.value = "";
+      if (ivSel) ivSel.value = "";
+      if (coSel) coSel.value = "";
+      load();
+    }
+  }, "Reset Filters");
+
   const tableHost = el("div");
+
+  async function openDetails(s) {
+    const bodyHost = el("div", { class: "muted" }, "Loading schedule details...");
+    openModal({ title: `Schedule #${s.schedule_id} Details`, body: bodyHost });
+    try {
+      const [detail, altsRes] = await Promise.all([
+        api.get(`/schedules/${s.schedule_id}`),
+        isStaff ? api.get(`/schedules/${s.schedule_id}/alternatives`).catch(() => ({ data: [] })) : Promise.resolve(null)
+      ]);
+      const alts = altsRes?.data || [];
+      const rowItem = (lbl, val) => el("div", { class: "row", style: { justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border)" } },
+        el("span", { class: "muted small" }, lbl),
+        el("span", { style: { textAlign: "right" } }, val ?? "—")
+      );
+      bodyHost.innerHTML = "";
+      bodyHost.append(
+        rowItem("Student", `${detail.student_name || "—"} (${detail.student_email || "—"})`),
+        rowItem("Company & Role", `${detail.company_name || "—"} · ${detail.job_title || "—"}`),
+        rowItem("Interviewer", detail.interviewer_name),
+        rowItem("Room", detail.room_name),
+        rowItem("Date & Time", `${fmtDateTime(detail.start_time)} → ${fmtDateTime(detail.end_time).slice(11, 16)}`),
+        rowItem("Interview Type", detail.interview_type),
+        rowItem("Status", badge(detail.status))
+      );
+
+      if (user.role !== "Student") {
+        bodyHost.append(
+          el("div", { class: "card-title", style: { marginTop: "14px" } }, "Evaluation"),
+          rowItem("Result", detail.result ? badge(detail.result) : "Pending"),
+          rowItem("Rating", detail.rating != null ? `${detail.rating} / 5` : "—"),
+          el("div", { class: "small muted", style: { paddingTop: "8px" } }, detail.feedback || "No feedback recorded yet.")
+        );
+      }
+
+      if (isStaff) {
+        bodyHost.append(el("div", { class: "card-title", style: { marginTop: "16px" } }, `Saved Alternative Slots (${alts.length})`));
+        if (!alts.length) {
+          bodyHost.appendChild(el("div", { class: "small muted" }, "No saved alternative slots for this schedule."));
+        } else {
+          for (const a of alts) {
+            bodyHost.appendChild(el("div", { class: "alt-card" },
+              el("div", { style: { flex: 1 } },
+                el("div", {}, el("strong", {}, a.room_name || `Room #${a.suggested_room_id}`), " · ", fmtDateTime(a.suggested_start_time)),
+                el("div", { class: "small muted" }, `End: ${fmtDateTime(a.suggested_end_time).slice(11, 16)}`)
+              ),
+              badge(a.recommendation_status)
+            ));
+          }
+        }
+      }
+    } catch (err) {
+      bodyHost.innerHTML = "";
+      bodyHost.appendChild(el("div", { class: "alert-box bad" }, err.message));
+    }
+  }
 
   function openReschedule(s) {
     const dIn = el("input", { class: "input", type: "date", value: String(s.start_time).slice(0, 10), required: true });
@@ -397,7 +518,14 @@ export async function renderSchedulesList(container, user) {
   }
 
   async function load() {
-    const qs = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
+    const sp = new URLSearchParams();
+    if (statusSel.value) sp.set("status", statusSel.value);
+    if (fromIn.value) sp.set("from", `${fromIn.value} 00:00:00`);
+    if (toIn.value) sp.set("to", `${toIn.value} 23:59:59`);
+    if (stuSel && stuSel.value) sp.set("student_id", stuSel.value);
+    if (ivSel && ivSel.value) sp.set("interviewer_id", ivSel.value);
+    if (coSel && coSel.value) sp.set("company_id", coSel.value);
+    const qs = sp.toString() ? `?${sp.toString()}` : "";
     const res = await api.get(`/schedules${qs}`);
     const cols = [
       { label: "ID", render: (r) => `#${r.schedule_id}` },
@@ -411,7 +539,9 @@ export async function renderSchedulesList(container, user) {
         label: "Actions",
         class: "actions",
         render: (r) => {
-          const btns = [];
+          const btns = [
+            el("button", { class: "btn sm", onclick: () => openDetails(r) }, "Details")
+          ];
           if ((isStaff || isInterviewer) && r.status === "Scheduled") {
             btns.push(el("button", { class: "btn sm success", onclick: () => changeStatus(r, "Confirmed") }, "Confirm"));
           }
@@ -430,7 +560,7 @@ export async function renderSchedulesList(container, user) {
               })
             }, "Cancel"));
           }
-          return el("div", { class: "row", style: { justifyContent: "flex-end" } }, btns.length ? btns : el("span", { class: "muted small" }, r.result || "—"));
+          return el("div", { class: "row", style: { justifyContent: "flex-end" } }, btns);
         }
       }
     ];
@@ -440,9 +570,9 @@ export async function renderSchedulesList(container, user) {
 
   container.innerHTML = "";
   container.appendChild(el("div", { class: "page-header" },
-    el("div", {}, el("h2", {}, "Interview Schedules"), el("p", {}, "Manage bookings, rescheduling, status transitions, and evaluations.")),
-    statusSel
+    el("div", {}, el("h2", {}, "Interview Schedules"), el("p", {}, "Manage bookings, rescheduling, status transitions, and evaluations."))
   ));
+  container.appendChild(el("div", { class: "toolbar" }, statusSel, fromIn, toIn, stuSel, ivSel, coSel, resetBtn));
   container.appendChild(tableHost);
   await load();
 }

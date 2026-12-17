@@ -1,6 +1,7 @@
 // Read-only queries shaped for the screens (joined names, counts, scoped lists).
 // All values are bound parameters; LIMIT/OFFSET are integers produced by clampPage().
 const E2 = require("../E2_Database_Engine");
+const E1 = require("../E1_Scheduling_Engine");
 const pool = E2.pool;
 const { validateId } = E2.validators;
 
@@ -159,7 +160,7 @@ async function interviewerDashboard(interviewerId) {
         `SELECT COALESCE(SUM(start_time >= NOW() AND status IN ('Scheduled', 'Confirmed')), 0) AS upcoming,
                 COALESCE(SUM(DATE(start_time) = CURDATE() AND status IN ('Scheduled', 'Confirmed')), 0) AS today,
                 COALESCE(SUM(status = 'Completed'), 0) AS completed,
-                COALESCE(SUM(status = 'Scheduled'), 0) AS awaiting_confirmation
+                COALESCE(SUM(start_time >= NOW() AND status = 'Scheduled'), 0) AS awaiting_confirmation
            FROM schedules WHERE interviewer_id = ?`, [iid]);
     return { upcoming: Number(row.upcoming), today: Number(row.today), completed: Number(row.completed), awaiting_confirmation: Number(row.awaiting_confirmation) };
 }
@@ -186,10 +187,19 @@ async function placementReport() {
            FROM applications a JOIN students s ON s.student_id = a.student_id
            JOIN jobs j ON j.job_id = a.job_id JOIN companies c ON c.company_id = j.company_id
           WHERE a.status = 'Selected' ORDER BY c.company_name, s.name`);
+    const [activeScheds] = await pool.query(
+        "SELECT start_time, end_time FROM schedules WHERE status IN ('Scheduled', 'Confirmed', 'Completed')"
+    );
+    const peakConcurrent = E1.intervals.sweepLinePeakConcurrency(
+        activeScheds.map((s) => ({
+            start: E1.intervals.parseDateTime(String(s.start_time)),
+            end: E1.intervals.parseDateTime(String(s.end_time))
+        }))
+    );
     const n = (v) => Number(v);
     const students = n(totals.students), placed = n(totals.placed);
     return {
-        totals: { students, placed, placement_rate: students ? Math.round((placed / students) * 1000) / 10 : 0, applications: n(totals.applications), interviews_completed: n(totals.interviews_completed) },
+        totals: { students, placed, placement_rate: students ? Math.round((placed / students) * 1000) / 10 : 0, applications: n(totals.applications), interviews_completed: n(totals.interviews_completed), peak_concurrent_interviews: peakConcurrent },
         by_company: byCompany.map((r) => ({ ...r, jobs: n(r.jobs), applications: n(r.applications), shortlisted: n(r.shortlisted), selected: n(r.selected) })),
         by_department: byDepartment.map((r) => ({ ...r, students: n(r.students), placed: n(r.placed), rate: n(r.students) ? Math.round((n(r.placed) / n(r.students)) * 1000) / 10 : 0 })),
         selections

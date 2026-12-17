@@ -122,3 +122,24 @@ test("classifyOverlap and intersectionMinutes", () => {
     assert.equal(iv.classifyOverlap(I("09:00", "10:30"), I("10:00", "11:00")), "PARTIAL_OVERLAP");
     assert.equal(iv.intersectionMinutes(I("09:00", "10:30"), I("10:00", "11:00")), 30);
 });
+
+test("sweepLinePeakConcurrency: boundary disjointness, overlaps, and edge cases", () => {
+    assert.equal(iv.sweepLinePeakConcurrency([]), 0);
+    assert.equal(iv.sweepLinePeakConcurrency([I("09:00", "10:00")]), 1);
+    assert.equal(
+        iv.sweepLinePeakConcurrency([I("09:00", "10:00"), I("10:00", "11:00"), I("11:00", "12:00")]),
+        1,
+        "back-to-back intervals must not count as concurrent"
+    );
+    assert.equal(
+        iv.sweepLinePeakConcurrency([
+            I("09:00", "11:00"),
+            I("09:30", "10:30"),
+            I("10:00", "12:00"),
+            I("11:00", "12:00")
+        ]),
+        3,
+        "three overlapping interviews at 10:00-10:30; 11:00 end processed before 11:00 start"
+    );
+    assert.equal(iv.sweepLinePeakConcurrency([{ start: 100, end: 100 }]), 0, "zero-length ignored");
+});

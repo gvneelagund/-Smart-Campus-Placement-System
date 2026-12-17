@@ -95,9 +95,25 @@ export function confirmDialog({ title = "Confirm Action", message, confirmLabel 
   });
 }
 
+export function emptyState(title = "No records found", subtitle = "", iconName = "inbox") {
+  return el("div", { class: "card empty-state" },
+    el("div", { class: "empty-icon" }, icon(iconName, 24)),
+    el("div", { style: { color: "var(--text)", fontWeight: "600", marginBottom: "4px" } }, title),
+    subtitle ? el("div", { class: "small muted" }, subtitle) : null
+  );
+}
+
+export function loadingSkeleton(rows = 4) {
+  return el("div", { class: "card grid", style: { gap: "12px" } },
+    Array.from({ length: rows }, (_, i) =>
+      el("div", { class: "skeleton", style: { height: i === 0 ? "26px" : "18px", width: i === 0 ? "45%" : "100%" } })
+    )
+  );
+}
+
 export function renderTable(columns, rows, emptyMsg = "No records found.") {
   if (!rows || !rows.length) {
-    return el("div", { class: "card muted", style: { textAlign: "center", padding: "36px" } }, emptyMsg);
+    return emptyState(emptyMsg, "Records will appear here once available.");
   }
   const thead = el("thead", {}, el("tr", {}, columns.map((c) => el("th", {}, c.label))));
   const tbody = el("tbody", {}, rows.map((row) =>

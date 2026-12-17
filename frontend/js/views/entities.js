@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { el, badge, renderTable, renderPager, openModal, confirmDialog, toast, icon } from "../ui.js";
+import { el, badge, renderTable, renderPager, emptyState, openModal, confirmDialog, toast, icon } from "../ui.js";
 
 function formModal(title, fields, initial = {}, onSave) {
   const inputs = {};
@@ -271,7 +271,7 @@ export async function renderJobs(container, user) {
     const jobs = res.data || [];
     host.innerHTML = "";
     if (!jobs.length) {
-      host.appendChild(el("div", { class: "card muted", style: { textAlign: "center", padding: "36px" } }, "No jobs available."));
+      host.appendChild(emptyState("No jobs available", "No matching placement drives found.", "briefcase"));
       return;
     }
     host.append(
@@ -590,7 +590,7 @@ export async function renderReports(container) {
   container.innerHTML = "";
   container.append(
     el("div", { class: "page-header" },
-      el("div", {}, el("h2", {}, "Placement Reports & Analytics"), el("p", {}, `Overall Placement Rate: ${r.totals?.placement_rate ?? 0}% (${r.totals?.placed ?? 0}/${r.totals?.students ?? 0} students)`)),
+      el("div", {}, el("h2", {}, "Placement Reports & Analytics"), el("p", {}, `Placement Rate: ${r.totals?.placement_rate ?? 0}% (${r.totals?.placed ?? 0}/${r.totals?.students ?? 0} students) · Peak Concurrent Interviews (E1 Sweep-Line): ${r.totals?.peak_concurrent_interviews ?? 0}`)),
       el("button", { class: "btn primary", onclick: () => api.downloadCsv("/reports/placements.csv", "placement-report.csv") }, icon("download", 16), "Export CSV")
     ),
     el("div", { class: "grid grid-2", style: { marginBottom: "20px" } },

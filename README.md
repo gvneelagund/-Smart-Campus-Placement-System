@@ -1,79 +1,114 @@
 # Smart Campus Placement Management and Interview Scheduling System
 
-A web application for managing campus placement activities, applications, interview schedules, conflict detection, and alternative-slot recommendations.
+A full-stack campus placement management and interview scheduling platform featuring algorithmic conflict detection, BCNF-verified relational persistence, deadlock-free concurrent booking, and role-based web workflows.
 
-## Academic engine mapping
+---
 
-The project has four academic contributions. Folder prefixes now follow the academic engine order; descriptive folder names such as `Scheduling_Engine` are retained.
+## 1. Main Objectives
 
-| Academic engine | Subject / responsibility | Folder name | Main implementation |
+- Streamline campus recruitment across **Administrators, Placement Officers, Recruiters, Interviewers, and Students**.
+- Eliminate double-booking of students, interviewers, and rooms using deterministic interval algorithms and transactional row-level locking.
+- Provide ranked alternative room and time-slot recommendations whenever scheduling conflicts occur.
+- Maintain strict role-based access control, data integrity, and auditability across all placement stages.
+
+---
+
+## 2. Key Features
+
+- **Role-Based Portals & Dashboards:** Dedicated workspaces for `Admin`, `PlacementOfficer`, `Recruiter`, `Interviewer`, and `Student`.
+- **Placement Lifecycle Management:** Student registry, company approval workflow, job postings with CGPA/deadline eligibility checks, and application status pipeline (`Applied` → `Shortlisted` → `Interview Scheduled` → `Selected` / `Rejected` / `Withdrawn`).
+- **Interview Scheduling Workbench:** Real-time availability checking, overlap geometry classification (`PARTIAL_OVERLAP`, `FULL_CONTAINMENT`, `EXACT_MATCH`), ranked alternative slot suggestions, batch scheduling (`ordered` / `parallel`), rescheduling, cancellation, and evaluation feedback.
+- **Analytics & Reporting:** Live KPIs, Chart.js visualizations, conflict detection logs, E1 sweep-line peak concurrency metric, and formula-safe CSV export.
+- **Security:** `bcrypt` password hashing, JWT authentication, role-based middleware, HTTP security headers (`CSP`, `X-Frame-Options: DENY`), and login/registration rate limiting.
+
+---
+
+## 3. Four-Engine Architecture
+
+| Engine ID | Subject | Folder | Core Responsibilities |
 |---|---|---|---|
-| Engine 1 | **DSA — Scheduling and Conflict Detection** | `E1_Scheduling_Engine/` | Interval operations, overlap detection, availability analysis, alternative-slot generation and ranking |
-| Engine 2 | **DBMS — Database Management** | `E2_Database_Engine/` | MySQL connection pool, repositories, validation, transactions and persistence |
-| Engine 3 | **OS — Synchronization and Concurrency** | `E3_Concurrent_Booking_Engine/` | Resource locking, transactional booking, concurrent request coordination and rollback |
-| Engine 4 | **Web Technology — Application and API** | `E4_Web_Application_Engine/` | Express REST API, middleware, authentication, routes and browser interface integration |
+| **E1** | DSA Engine | `E1_Scheduling_Engine/` | Half-open intervals `[start, end)`, explicit stable Merge Sort, `IntervalIndex`, overlap classification, sweep-line peak concurrency, alternative slot ranking |
+| **E2** | DBMS Engine | `E2_Database_Engine/` | MySQL2 connection pool, BCNF-verified schema (`migrations/001_schema_bcnf.sql`), repositories, validators, ACID transactions |
+| **E3** | OS / Concurrent Booking Engine | `E3_Concurrent_Booking_Engine/` | Ordered resource locking (`lockManager.js`), `READ COMMITTED` transactions, E1 re-check under lock, rollback & notifications |
+| **E4** | Web Technology Engine | `E4_Web_Application_Engine/` + `frontend/` | Express 5 REST API, JWT auth, RBAC, security middleware, and responsive modular ES-module frontend |
 
-**Naming rule:** folder prefixes match the academic engine order: `E1_` is DSA, `E2_` is DBMS, `E3_` is OS and `E4_` is Web Technology.
+See [ENGINE_ARCHITECTURE.md](ENGINE_ARCHITECTURE.md) for dependency boundaries and booking invariants.
 
-## End-to-end workflow
+---
 
-1. The Web Technology layer receives a placement officer's interview request.
-2. The DBMS layer supplies the relevant application, student, interviewer, room and schedule data.
-3. The DSA Scheduling Engine checks availability and identifies conflicts; if needed, it recommends alternative slots. Recommendations are advisory and are not booked automatically.
-4. The OS layer coordinates competing booking attempts by locking the required resources and rechecking availability inside a transaction.
-5. The DBMS layer persists the confirmed booking and related state changes.
-6. The Web Technology layer returns the result to the browser.
+## 4. Technology Stack
 
-Only the OS booking path should create or move interview bookings. A read-only availability check from the DSA Scheduling Engine is not a reservation guarantee by itself.
+- **Backend:** Node.js (v24+), Express 5, `mysql2`, `jsonwebtoken`, `bcrypt`, `dotenv`, `cors`
+- **Database:** MySQL 8.0+ (InnoDB)
+- **Frontend:** Vanilla HTML5, CSS3 (layered dark theme), modular ES6 JavaScript, Chart.js, Lucide Icons
 
-## Project structure
+---
+
+## 5. Project Directory Structure
 
 ```text
 Smart_campus_placement/
-├── E2_Database_Engine/             # DBMS (academic Engine 2)
-├── E1_Scheduling_Engine/           # DSA (academic Engine 1; user's contribution)
-├── E3_Concurrent_Booking_Engine/   # OS (academic Engine 3)
-├── E4_Web_Application_Engine/      # Web Technology (academic Engine 4)
-├── public/                         # Browser UI
-├── scripts/                        # Admin and demo-data scripts
-├── tests/                           # Automated tests
-├── server.js
+├── E1_Scheduling_Engine/           # Engine 1: DSA scheduling & interval algorithms
+├── E2_Database_Engine/             # Engine 2: DBMS repositories, pool, transactions & BCNF SQL
+├── E3_Concurrent_Booking_Engine/   # Engine 3: OS ordered locking & transactional booking
+├── E4_Web_Application_Engine/      # Engine 4: Express REST API, auth, RBAC & middleware
+├── frontend/                       # Modular ES-module browser UI
+├── docs/                           # BCNF Verification Report & Sprint 2 Evidence Pack
+├── scripts/                        # setup-env.js, init-db.js, seed.js, create-admin.js
+├── tests/                          # Automated E1–E4 test suites (node --test)
+├── server.js                       # Application entry point
+├── db.js                           # Database pool export
 ├── package.json
 └── .env.example
 ```
 
-## Setup
+---
 
-Requirements: Node.js (current LTS recommended) and MySQL/MariaDB.
+## 6. Database Setup & Environment Configuration
+
+1. Copy `.env.example` to `.env` (or run the interactive setup helper):
+   ```bash
+   node scripts/setup-env.js
+   ```
+   Configure `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and a 32+ character `JWT_SECRET` in `.env`. Never commit `.env`.
+
+2. Initialize the BCNF-verified MySQL schema (11 tables, foreign keys, `CHECK` constraints):
+   ```bash
+   npm run init-db
+   ```
+
+3. Optionally seed initial demo data into an empty database:
+   ```bash
+   npm run seed
+   ```
+
+---
+
+## 7. Installation, Running & Testing
 
 ```bash
+# Install dependencies
 npm install
-```
 
-Create a local `.env` file using `.env.example` as a template, then configure the database and strong JWT secret. Never commit `.env` or share its values.
+# Start the web server (http://localhost:3000)
+npm start
 
-```bash
-node server.js
-```
-
-The application defaults to `http://localhost:3000`.
-
-## Tests
-
-Run the standalone DSA algorithm tests:
-
-```bash
-node --test tests/e1.algorithms.test.js
-```
-
-Run the full suite after configuring a test database and applying all required schema migrations:
-
-```bash
+# Run the complete E1–E4 automated test suite
 npm test
 ```
 
-The DBMS, OS and Web Technology integration tests require a working database and the schema expected by the test suite. A successful standalone algorithm test run must not be presented as proof that the full application has passed integration testing.
+### Demo Accounts (When Seeded via `npm run seed`)
+Default password is configured via `SEED_PASSWORD` in `.env` (defaults to `Campus@123` for local demo seeding only):
+- **Admin:** `admin`
+- **Placement Officer:** `officer`
+- **Recruiter:** `recruiter`
+- **Interviewer:** `interviewer`
+- **Student:** `02FE24BCS169` (`02fe24bcs169@kletech.ac.in`)
 
-## Important implementation boundary
+---
 
-The current ZIP contains the JavaScript scheduling implementation in `E1_Scheduling_Engine`. The separately maintained original Python DSA module is not included in this ZIP. This documentation preserves the DSA ownership/mapping but does not claim that the Python module has been integrated into this Node.js application. Reconciliation or a language-boundary adapter should be handled as a separate, tested integration step rather than silently replacing either implementation.
+## 8. Documentation
+
+- [ENGINE_ARCHITECTURE.md](ENGINE_ARCHITECTURE.md) — Engine boundaries and booking invariants
+- [docs/BCNF_VERIFICATION_REPORT.md](docs/BCNF_VERIFICATION_REPORT.md) — Mathematical BCNF verification of all 11 relations
+- [docs/SPRINT2_EVIDENCE_AND_READINESS.md](docs/SPRINT2_EVIDENCE_AND_READINESS.md) — Sprint 2 traceability matrix, E1 complexity analysis, and defect/retest log

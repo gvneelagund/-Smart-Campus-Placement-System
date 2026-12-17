@@ -1,16 +1,19 @@
 import { api } from "../api.js";
-import { el, badge, fmtDateTime, renderTable, icon, toast, openModal } from "../ui.js";
+import { el, badge, fmtDateTime, renderTable, loadingSkeleton, icon, toast, openModal } from "../ui.js";
 
-function kpiCard(label, value, accent = "") {
+function kpiCard(label, value, iconName = "activity", accent = "") {
   return el("div", { class: "kpi" },
-    el("div", { class: "kpi-val", style: accent ? { color: accent } : {} }, value ?? 0),
-    el("div", { class: "kpi-lbl" }, label)
+    el("div", { class: "kpi-top" },
+      el("span", { class: "kpi-lbl" }, label),
+      el("span", { class: "kpi-icon", style: accent ? { color: accent, background: "rgba(255,255,255,0.06)" } : {} }, icon(iconName, 15))
+    ),
+    el("div", { class: "kpi-val", style: accent ? { color: accent } : {} }, value ?? 0)
   );
 }
 
 export async function renderDashboard(container, user, navigate) {
   container.innerHTML = "";
-  container.appendChild(el("div", { class: "card muted" }, "Loading dashboard..."));
+  container.appendChild(loadingSkeleton(5));
 
   if (user.role === "Admin" || user.role === "PlacementOfficer") {
     const data = await api.get("/dashboard/admin");
@@ -25,24 +28,24 @@ export async function renderDashboard(container, user, navigate) {
     ));
 
     container.appendChild(el("div", { class: "grid grid-kpi" },
-      kpiCard("Total Students", c.students),
-      kpiCard("Companies", c.companies),
-      kpiCard("Job Postings", c.jobs),
-      kpiCard("Applications", c.applications),
-      kpiCard("Scheduled Interviews", c.scheduled_interviews, "#a78bfa"),
-      kpiCard("Placed Students", c.placed_students, "#34d399"),
-      kpiCard("Conflicts Detected (30d)", c.detected_conflicts, "#f87171")
+      kpiCard("Total Students", c.students, "graduation-cap"),
+      kpiCard("Companies", c.companies, "building-2"),
+      kpiCard("Job Postings", c.jobs, "briefcase"),
+      kpiCard("Applications", c.applications, "file-text"),
+      kpiCard("Scheduled Interviews", c.scheduled_interviews, "calendar-check", "#a78bfa"),
+      kpiCard("Placed Students", c.placed_students, "award", "#34d399"),
+      kpiCard("Conflicts (30d)", c.detected_conflicts, "alert-triangle", "#f87171")
     ));
 
     const chart1 = el("canvas");
     const chart2 = el("canvas");
-    container.appendChild(el("div", { class: "grid grid-2", style: { marginBottom: "20px" } },
+    container.appendChild(el("div", { class: "grid grid-2", style: { marginBottom: "18px" } },
       el("div", { class: "card" },
-        el("div", { class: "card-title" }, icon("bar-chart-3", 17), "Applications Pipeline"),
+        el("div", { class: "card-title" }, icon("bar-chart-3", 16), "Applications Pipeline"),
         el("div", { class: "chart-wrap" }, chart1)
       ),
       el("div", { class: "card" },
-        el("div", { class: "card-title" }, icon("pie-chart", 17), "Interview Status Breakdown"),
+        el("div", { class: "card-title" }, icon("pie-chart", 16), "Interview Status Breakdown"),
         el("div", { class: "chart-wrap" }, chart2)
       )
     ));
@@ -53,15 +56,15 @@ export async function renderDashboard(container, user, navigate) {
         type: "bar",
         data: {
           labels: appStats.map((x) => x.status),
-          datasets: [{ label: "Applications", data: appStats.map((x) => Number(x.count || x.n || 0)), backgroundColor: "#8B5CF6", borderRadius: 6 }]
+          datasets: [{ label: "Applications", data: appStats.map((x) => Number(x.count || x.n || 0)), backgroundColor: "#7c3aed", borderRadius: 6 }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { ticks: { color: "#a1a1aa" }, grid: { color: "rgba(255,255,255,0.06)" } },
-            y: { beginAtZero: true, ticks: { color: "#a1a1aa", precision: 0 }, grid: { color: "rgba(255,255,255,0.06)" } }
+            x: { ticks: { color: "#a1a1aa" }, grid: { color: "rgba(255,255,255,0.05)" } },
+            y: { beginAtZero: true, ticks: { color: "#a1a1aa", precision: 0 }, grid: { color: "rgba(255,255,255,0.05)" } }
           }
         }
       });
@@ -73,8 +76,8 @@ export async function renderDashboard(container, user, navigate) {
           labels: schedStats.map((x) => x.status),
           datasets: [{
             data: schedStats.map((x) => Number(x.count || x.n || 0)),
-            backgroundColor: ["#3B82F6", "#10B981", "#8B5CF6", "#F59E0B", "#EF4444", "#71717a"],
-            borderColor: "#171717"
+            backgroundColor: ["#3B82F6", "#10B981", "#7c3aed", "#F59E0B", "#EF4444", "#71717a"],
+            borderColor: "#141419"
           }]
         },
         options: {
@@ -87,7 +90,7 @@ export async function renderDashboard(container, user, navigate) {
 
     container.appendChild(el("div", { class: "grid grid-2" },
       el("div", { class: "card" },
-        el("div", { class: "card-title" }, icon("clock", 17), "Upcoming Interviews"),
+        el("div", { class: "card-title" }, icon("clock", 16), "Upcoming Interviews"),
         renderTable([
           { label: "Student", render: (r) => r.student_name },
           { label: "Company", key: "company_name" },
@@ -98,7 +101,7 @@ export async function renderDashboard(container, user, navigate) {
         ], data.upcoming_interviews || [], "No upcoming interviews.")
       ),
       el("div", { class: "card" },
-        el("div", { class: "card-title" }, icon("alert-triangle", 17), "Recent Conflict Detections (E1 DSA)"),
+        el("div", { class: "card-title" }, icon("alert-triangle", 16), "Recent Conflict Detections (E1 DSA)"),
         renderTable([
           { label: "Source", key: "source" },
           { label: "Types", render: (r) => badge(r.conflict_types) },
@@ -146,29 +149,41 @@ export async function renderDashboard(container, user, navigate) {
     }
 
     container.innerHTML = "";
-    container.appendChild(el("div", { class: "page-header" },
-      el("div", {}, el("h2", {}, `Welcome, ${profile.name || user.username}`), el("p", {}, `${profile.department || "Student"} · ${profile.email || ""} · Phone: ${profile.phone || "Not set"}`)),
+    container.appendChild(el("div", { class: "banner-card" },
+      el("div", {},
+        el("h2", { style: { fontSize: "20px", fontWeight: "700" } }, profile.name || user.username),
+        el("p", { class: "small muted", style: { marginTop: "3px" } }, `${profile.department || "Student"} · ${profile.email || ""} · Phone: ${profile.phone || "Not set"}`)
+      ),
       el("div", { class: "row" },
-        el("button", { class: "btn", onclick: openProfileEdit }, icon("user-cog", 16), "Edit Profile"),
-        el("button", { class: "btn primary", onclick: () => navigate("jobs") }, "Browse Open Drives")
+        el("button", { class: "btn", onclick: openProfileEdit }, icon("user-cog", 15), "Edit Profile"),
+        el("button", { class: "btn primary", onclick: () => navigate("jobs") }, icon("briefcase", 15), "Browse Open Drives")
       )
     ));
     container.appendChild(el("div", { class: "grid grid-kpi" },
-      kpiCard("My Applications", data.applications ?? 0),
-      kpiCard("Upcoming Interviews", data.upcoming_interviews ?? 0, "#a78bfa"),
-      kpiCard("Open Drives", data.open_jobs ?? 0, "#60a5fa"),
-      kpiCard("CGPA", profile.cgpa != null ? Number(profile.cgpa).toFixed(2) : "—", "#34d399")
+      kpiCard("My Applications", data.applications ?? 0, "file-text"),
+      kpiCard("Upcoming Interviews", data.upcoming_interviews ?? 0, "calendar-check", "#a78bfa"),
+      kpiCard("Open Drives", data.open_jobs ?? 0, "briefcase", "#60a5fa"),
+      kpiCard("Verified CGPA", profile.cgpa != null ? Number(profile.cgpa).toFixed(2) : "—", "award", "#34d399")
     ));
-    container.appendChild(el("div", { class: "card" },
-      el("div", { class: "card-title" }, "My Scheduled Interviews"),
-      renderTable([
-        { label: "Company", key: "company_name" },
-        { label: "Role", key: "job_title" },
-        { label: "Interviewer", key: "interviewer_name" },
-        { label: "Start", render: (r) => fmtDateTime(r.start_time) },
-        { label: "Room", key: "room_name" },
-        { label: "Status", render: (r) => badge(r.status) }
-      ], schedRes.data || [], "No interviews scheduled yet.")
+    container.appendChild(el("div", { class: "grid grid-2" },
+      el("div", { class: "card" },
+        el("div", { class: "card-title" }, icon("calendar-days", 16), "My Scheduled Interviews"),
+        renderTable([
+          { label: "Company", key: "company_name" },
+          { label: "Role", key: "job_title" },
+          { label: "Interviewer", key: "interviewer_name" },
+          { label: "Start", render: (r) => fmtDateTime(r.start_time) },
+          { label: "Room", key: "room_name" },
+          { label: "Status", render: (r) => badge(r.status) }
+        ], schedRes.data || [], "No interviews scheduled yet.")
+      ),
+      el("div", { class: "card" },
+        el("div", { class: "card-title" }, icon("layers", 16), "Application Status Summary"),
+        renderTable([
+          { label: "Status", render: (r) => badge(r.status) },
+          { label: "Count", key: "count" }
+        ], data.by_status || [], "No applications submitted yet.")
+      )
     ));
     return;
   }
@@ -217,29 +232,35 @@ export async function renderDashboard(container, user, navigate) {
     }
 
     container.innerHTML = "";
-    container.appendChild(el("div", { class: "page-header" },
-      el("div", {}, el("h2", {}, company.company_name || "Recruiter Dashboard"), el("p", {}, `${company.address || "Campus Partner"} · Status: ${company.status}`)),
+    container.appendChild(el("div", { class: "banner-card" },
+      el("div", {},
+        el("div", { class: "row" },
+          el("h2", { style: { fontSize: "20px", fontWeight: "700" } }, company.company_name || "Recruiter Dashboard"),
+          badge(company.status)
+        ),
+        el("p", { class: "small muted", style: { marginTop: "3px" } }, `${company.address || "Campus Partner"} · ${company.email || ""}`)
+      ),
       el("div", { class: "row" },
-        el("button", { class: "btn", onclick: openCompanyEdit }, icon("building-2", 16), "Edit Company Profile"),
-        el("button", { class: "btn primary", onclick: () => navigate("jobs") }, "Manage Jobs")
+        el("button", { class: "btn", onclick: openCompanyEdit }, icon("building-2", 15), "Edit Company Profile"),
+        el("button", { class: "btn primary", onclick: () => navigate("jobs") }, icon("briefcase", 15), "Manage Jobs")
       )
     ));
     container.appendChild(el("div", { class: "grid grid-kpi" },
-      kpiCard("Total Jobs", data.jobs ?? 0),
-      kpiCard("Open Jobs", data.open_jobs ?? 0, "#34d399"),
-      kpiCard("Total Applicants", data.applicants ?? 0, "#60a5fa"),
-      kpiCard("Upcoming Interviews", data.upcoming_interviews ?? 0, "#a78bfa"),
-      kpiCard("Completed Interviews", data.completed_interviews ?? 0)
+      kpiCard("Total Jobs", data.jobs ?? 0, "briefcase"),
+      kpiCard("Open Jobs", data.open_jobs ?? 0, "check-circle", "#34d399"),
+      kpiCard("Total Applicants", data.applicants ?? 0, "users", "#60a5fa"),
+      kpiCard("Upcoming Interviews", data.upcoming_interviews ?? 0, "calendar-check", "#a78bfa"),
+      kpiCard("Completed Interviews", data.completed_interviews ?? 0, "award")
     ));
     container.appendChild(el("div", { class: "card" },
-      el("div", { class: "card-title" }, "Company Interviews"),
+      el("div", { class: "card-title" }, icon("calendar-days", 16), "Company Interviews"),
       renderTable([
         { label: "Candidate", key: "student_name" },
         { label: "Role", key: "job_title" },
         { label: "Interviewer", key: "interviewer_name" },
         { label: "Start", render: (r) => fmtDateTime(r.start_time) },
         { label: "Status", render: (r) => badge(r.status) }
-      ], schedRes.data || [], "No interviews yet.")
+      ], schedRes.data || [], "No interviews scheduled for your company yet.")
     ));
     return;
   }
@@ -262,27 +283,30 @@ export async function renderDashboard(container, user, navigate) {
   }, `Availability: ${avail}`);
 
   container.innerHTML = "";
-  container.appendChild(el("div", { class: "page-header" },
-    el("div", {}, el("h2", {}, "Interviewer Workspace"), el("p", {}, "Confirm assigned interviews and submit candidate evaluations.")),
+  container.appendChild(el("div", { class: "banner-card" },
+    el("div", {},
+      el("h2", { style: { fontSize: "20px", fontWeight: "700" } }, "Interviewer Workspace"),
+      el("p", { class: "small muted", style: { marginTop: "3px" } }, "Confirm assigned interviews, manage your availability, and record evaluations.")
+    ),
     el("div", { class: "row" },
       availBtn,
-      el("button", { class: "btn primary", onclick: () => navigate("schedules") }, "Open Interview Queue")
+      el("button", { class: "btn primary", onclick: () => navigate("schedules") }, icon("calendar-days", 15), "Open Interview Queue")
     )
   ));
   container.appendChild(el("div", { class: "grid grid-kpi" },
-    kpiCard("Upcoming", data.upcoming ?? 0, "#a78bfa"),
-    kpiCard("Today", data.today ?? 0, "#60a5fa"),
-    kpiCard("Awaiting Confirmation", data.awaiting_confirmation ?? 0, "#fbbf24"),
-    kpiCard("Completed", data.completed ?? 0, "#34d399")
+    kpiCard("Upcoming", data.upcoming ?? 0, "calendar-check", "#a78bfa"),
+    kpiCard("Today", data.today ?? 0, "clock", "#60a5fa"),
+    kpiCard("Awaiting Confirmation", data.awaiting_confirmation ?? 0, "alert-circle", "#fbbf24"),
+    kpiCard("Completed", data.completed ?? 0, "check-circle-2", "#34d399")
   ));
   container.appendChild(el("div", { class: "card" },
-    el("div", { class: "card-title" }, "Assigned Interviews"),
+    el("div", { class: "card-title" }, icon("user-check", 16), "Assigned Interviews"),
     renderTable([
       { label: "Candidate", key: "student_name" },
       { label: "Company / Job", render: (r) => `${r.company_name} · ${r.job_title}` },
       { label: "Time", render: (r) => fmtDateTime(r.start_time) },
       { label: "Room", key: "room_name" },
       { label: "Status", render: (r) => badge(r.status) }
-    ], schedRes.data || [], "No interviews assigned.")
+    ], schedRes.data || [], "No interviews assigned yet.")
   ));
 }

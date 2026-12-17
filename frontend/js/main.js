@@ -97,6 +97,35 @@ function onAuthenticated(user) {
   renderShell();
 }
 
+function openChangePasswordModal() {
+  const curIn = el("input", { class: "input", type: "password", required: true });
+  const newIn = el("input", { class: "input", type: "password", required: true, placeholder: "8+ chars, letter + digit" });
+  const confIn = el("input", { class: "input", type: "password", required: true });
+  openModal({
+    title: "Change Password",
+    body: el("div", { class: "grid", style: { gap: "12px" } },
+      el("label", { class: "field" }, "Current Password", curIn),
+      el("label", { class: "field" }, "New Password", newIn),
+      el("label", { class: "field" }, "Confirm New Password", confIn)
+    ),
+    footer: (close) => [
+      el("button", { class: "btn", type: "button", onclick: close }, "Cancel"),
+      el("button", {
+        class: "btn primary",
+        type: "button",
+        onclick: async () => {
+          if (newIn.value !== confIn.value) return toast("New passwords do not match", "error");
+          try {
+            await api.post("/auth/change-password", { current_password: curIn.value, new_password: newIn.value });
+            toast("Password updated successfully", "success");
+            close();
+          } catch (err) { toast(err.message, "error"); }
+        }
+      }, "Update Password")
+    ]
+  });
+}
+
 function renderShell() {
   const groups = NAV_BY_ROLE[currentUser.role] || NAV_BY_ROLE.Student;
   const allIds = groups.flatMap((g) => g.items.map((i) => i.id));
@@ -104,23 +133,40 @@ function renderShell() {
 
   const shell = el("div", { class: "shell" });
   const pageBody = el("main", { class: "page-body" });
+  const topSub = el("span", { class: "topbar-sub" }, "CampusPlace");
   const topTitle = el("h1", { class: "topbar-title" }, "Dashboard");
+  const initials = String(currentUser.username || "U").slice(0, 2).toUpperCase();
 
-  // Notifications
+  // Notifications dropdown
   const bellCount = el("span", { class: "bell-count hidden" }, "0");
   const noteList = el("div", { style: { maxHeight: "340px", overflow: "auto" } });
   const noteDrop = el("div", { class: "dropdown hidden" },
-    el("div", { style: { padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" } },
-      el("strong", {}, "Notifications"),
+    el("div", { style: { padding: "12px 14px", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" } },
+      el("strong", { class: "small" }, "Notifications"),
       el("button", {
         class: "btn sm",
-        onclick: async () => {
-          await api.post("/notifications/read-all", {});
-          loadNotifications();
-        }
+        onclick: async () => { await api.post("/notifications/read-all", {}); loadNotifications(); }
       }, "Mark all read")
     ),
     noteList
+  );
+
+  // User profile dropdown in topbar
+  const userDrop = el("div", { class: "dropdown sm hidden" },
+    el("div", { style: { padding: "12px 14px", borderBottom: "1px solid var(--border)" } },
+      el("div", { style: { fontWeight: "600", fontSize: "13.5px" } }, currentUser.username),
+      el("div", { class: "small muted" }, currentUser.role)
+    ),
+    el("button", {
+      class: "menu-item",
+      type: "button",
+      onclick: () => { userDrop.classList.add("hidden"); openChangePasswordModal(); }
+    }, icon("key-round", 15), "Change Password"),
+    el("button", {
+      class: "menu-item danger",
+      type: "button",
+      onclick: () => { setToken(""); currentUser = null; renderAuth(root, onAuthenticated); }
+    }, icon("log-out", 15), "Sign Out")
   );
 
   async function loadNotifications() {
@@ -138,9 +184,9 @@ function renderShell() {
       for (const n of items) {
         noteList.appendChild(el("div", {
           style: {
-            padding: "11px 16px",
+            padding: "10px 14px",
             borderBottom: "1px solid var(--border)",
-            background: n.is_read ? "transparent" : "rgba(139,92,246,0.08)",
+            background: n.is_read ? "transparent" : "rgba(124,58,237,0.08)",
             cursor: "pointer"
           },
           onclick: async () => {
@@ -148,7 +194,7 @@ function renderShell() {
           }
         },
         el("div", { class: "small" }, n.message),
-        el("div", { class: "faint", style: { fontSize: "11.5px", marginTop: "2px" } }, fmtDateTime(n.created_at))
+        el("div", { class: "faint", style: { fontSize: "11px", marginTop: "2px" } }, fmtDateTime(n.created_at))
         ));
       }
     } catch { /* ignore */ }
@@ -157,17 +203,31 @@ function renderShell() {
   const bellBtn = el("button", {
     class: "btn sm",
     type: "button",
-    onclick: (e) => { e.stopPropagation(); noteDrop.classList.toggle("hidden"); }
+    "aria-label": "Notifications",
+    onclick: (e) => { e.stopPropagation(); userDrop.classList.add("hidden"); noteDrop.classList.toggle("hidden"); }
   }, icon("bell", 16), bellCount);
 
-  document.addEventListener("click", () => noteDrop.classList.add("hidden"));
+  const userBtn = el("button", {
+    class: "user-trigger",
+    type: "button",
+    onclick: (e) => { e.stopPropagation(); noteDrop.classList.add("hidden"); userDrop.classList.toggle("hidden"); }
+  },
+    el("span", { class: "avatar", style: { width: "26px", height: "26px", fontSize: "11px" } }, initials),
+    el("span", { class: "user-label" }, currentUser.username),
+    icon("chevron-down", 14)
+  );
+
+  document.addEventListener("click", () => {
+    noteDrop.classList.add("hidden");
+    userDrop.classList.add("hidden");
+  });
 
   // Sidebar
   const navLinks = new Map();
   const sidebar = el("aside", { class: "sidebar" },
     el("div", { class: "brand" },
-      el("div", { class: "brand-badge" }, icon("calendar-check", 20)),
-      el("div", { class: "brand-title" }, "CampusPlace", el("span", {}, currentUser.role))
+      el("div", { class: "brand-badge" }, icon("calendar-check", 18)),
+      el("div", { class: "brand-title" }, "CampusPlace", el("span", {}, "Placement & Scheduling"))
     ),
     el("nav", { class: "nav-list" }, groups.map((g) => [
       el("div", { class: "nav-group" }, g.group),
@@ -176,54 +236,17 @@ function renderShell() {
           class: `nav-link ${item.id === activePage ? "active" : ""}`,
           type: "button",
           onclick: () => navigate(item.id)
-        }, icon(item.icon, 17), el("span", {}, item.label));
+        }, icon(item.icon, 16), el("span", {}, item.label));
         navLinks.set(item.id, btn);
         return btn;
       })
     ])),
-    el("div", { style: { borderTop: "1px solid var(--border)", paddingTop: "12px", marginTop: "8px", display: "flex", flexDirection: "column", gap: "4px" } },
-      el("button", {
-        class: "nav-link",
-        type: "button",
-        onclick: () => {
-          shell.classList.remove("mobile-open");
-          const curIn = el("input", { class: "input", type: "password", required: true });
-          const newIn = el("input", { class: "input", type: "password", required: true, placeholder: "8+ chars, letter + digit" });
-          const confIn = el("input", { class: "input", type: "password", required: true });
-          openModal({
-            title: "Change Password",
-            body: el("div", { class: "grid", style: { gap: "12px" } },
-              el("label", { class: "field" }, "Current Password", curIn),
-              el("label", { class: "field" }, "New Password", newIn),
-              el("label", { class: "field" }, "Confirm New Password", confIn)
-            ),
-            footer: (close) => [
-              el("button", { class: "btn", type: "button", onclick: close }, "Cancel"),
-              el("button", {
-                class: "btn primary",
-                type: "button",
-                onclick: async () => {
-                  if (newIn.value !== confIn.value) return toast("New passwords do not match", "error");
-                  try {
-                    await api.post("/auth/change-password", { current_password: curIn.value, new_password: newIn.value });
-                    toast("Password updated successfully", "success");
-                    close();
-                  } catch (err) { toast(err.message, "error"); }
-                }
-              }, "Update Password")
-            ]
-          });
-        }
-      }, icon("key-round", 17), el("span", {}, "Change Password")),
-      el("button", {
-        class: "nav-link",
-        type: "button",
-        onclick: () => {
-          setToken("");
-          currentUser = null;
-          renderAuth(root, onAuthenticated);
-        }
-      }, icon("log-out", 17), el("span", {}, "Sign Out"))
+    el("div", { class: "side-user" },
+      el("div", { class: "avatar" }, initials),
+      el("div", { class: "side-user-meta", style: { minWidth: 0 } },
+        el("div", { style: { fontWeight: "600", fontSize: "13px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, currentUser.username),
+        el("div", { class: "faint", style: { fontSize: "11px" } }, currentUser.role)
+      )
     )
   );
 
@@ -245,10 +268,10 @@ function renderShell() {
       "aria-label": "Collapse sidebar",
       onclick: () => shell.classList.toggle("collapsed")
     }, icon("panel-left", 16)),
-    topTitle,
+    el("div", { class: "topbar-crumb" }, topSub, topTitle),
     el("div", { class: "spacer" }),
     el("div", { class: "bell-wrap" }, bellBtn, noteDrop),
-    badge(`${currentUser.username} · ${currentUser.role}`)
+    el("div", { class: "user-wrap" }, userBtn, userDrop)
   );
 
   shell.append(mobileBackdrop, sidebar, el("div", { class: "main-col" }, topbar, pageBody));
@@ -261,7 +284,9 @@ function renderShell() {
     shell.classList.remove("mobile-open");
     for (const [id, btn] of navLinks.entries()) btn.classList.toggle("active", id === pageId);
 
-    const activeItem = groups.flatMap((g) => g.items).find((i) => i.id === pageId);
+    const activeGroup = groups.find((g) => g.items.some((i) => i.id === pageId));
+    const activeItem = activeGroup?.items.find((i) => i.id === pageId);
+    topSub.textContent = activeGroup ? activeGroup.group : "CampusPlace";
     topTitle.textContent = activeItem ? activeItem.label : "CampusPlace";
 
     try {

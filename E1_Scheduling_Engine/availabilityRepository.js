@@ -1,13 +1,13 @@
-// Read-only database access for E2: "which time ranges are already taken?".
+// Read-only database access for E1 (DSA): "which time ranges are already taken?".
 // Only schedules whose status blocks the slot count (Scheduled, Confirmed, Completed);
 // Cancelled, Rejected and No Show free it. All values are bound parameters.
 //
-// Every function takes `conn` (default: the E1 pool). E3 passes its transaction connection and
+// Every function takes `conn` (default: the E2 pool). E3 passes its transaction connection and
 // lockRows:true, which appends FOR UPDATE so the rows it reads stay locked until COMMIT/ROLLBACK.
-const E1 = require("../E2_Database_Engine");
+const E2 = require("../E2_Database_Engine");
 const { formatDateTime, parseDateTime } = require("./intervals");
 
-const STATUSES = E1.constants.BLOCKING_SCHEDULE_STATUS;
+const STATUSES = E2.constants.BLOCKING_SCHEDULE_STATUS;
 const statusPlaceholders = STATUSES.map(() => "?").join(", ");
 
 const toInterval = (r) => ({
@@ -16,7 +16,7 @@ const toInterval = (r) => ({
     scheduleId: r.schedule_id
 });
 
-async function fetchBusy(whereSql, whereParams, fromMs, toMs, { excludeScheduleId, lockRows } = {}, conn = E1.pool) {
+async function fetchBusy(whereSql, whereParams, fromMs, toMs, { excludeScheduleId, lockRows } = {}, conn = E2.pool) {
     const params = [...STATUSES, ...whereParams, formatDateTime(toMs), formatDateTime(fromMs)];
     let sql = `SELECT sc.schedule_id, sc.room_id, sc.start_time, sc.end_time
                  FROM schedules sc JOIN applications a ON a.application_id = sc.application_id
